@@ -44,11 +44,11 @@ export async function upsertProfile(data) {
 }
 
 export async function getAllProfiles({ limit = 20, offset = 0 } = {}) {
-    const safeLimit = parseInt(limit) || 20;
-    const safeOffset = parseInt(offset) || 0;
+    const safeLimit = paginationNumber(limit, 1, 100, 20);
+    const safeOffset = paginationNumber(offset, 0, 2147483647, 0);
 
     const [rows] = await pool.query(
-        `SELECT * FROM github_profiles ORDER BY analyzed_at DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`
+        `SELECT * FROM github_profiles ORDER BY analyzed_at DESC, username ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`
     );
     const [[{ total }]] = await pool.query(
         'SELECT COUNT(*) AS total FROM github_profiles'
@@ -80,9 +80,17 @@ function deserialize(row) {
     };
 }
 
+function paginationNumber(value, min, max, fallback) {
+    if (!/^\d+$/.test(String(value)) || Array.isArray(value)) return fallback;
+    const number = Number(value);
+    return Number.isSafeInteger(number) ? Math.min(max, Math.max(min, number)) : fallback;
+}
+
 function safeParseJSON(str, fallback) {
+    if (Array.isArray(str)) return str;
     try {
-        return JSON.parse(str);
+        const parsed = JSON.parse(str);
+        return Array.isArray(parsed) ? parsed : fallback;
     } catch {
         return fallback;
     }
